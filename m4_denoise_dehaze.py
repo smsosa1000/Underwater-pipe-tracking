@@ -1,20 +1,44 @@
+import cv2
+import numpy as np
+from common import clean_frames, test_frames, psnr, montage, save
 
-# =====================================================================
-# PERSON 4 - DENOISING AND DEHAZING               (Lecture 5, morphology)
-# File: m4_denoise_dehaze.py   Start from: dehaze(), medianBlur/bilateralFilter use
-# =====================================================================
-# TODO 4.1  Compare median, bilateral and Gaussian filters on noisy test frames
-#           (use PSNR against the clean frame)
-# TODO 4.2  Improve dehaze() (Dark Channel Prior): tune omega, the patch size,
-#           and the transmission map
-# TODO 4.3  KNOWN PROBLEM TO FIX: the adaptive pipeline is WORSE than raw in
-#           nearly clear water (level 0.2). Make dehazing weaker or skip it
-#           when the murk is low. Show the before/after numbers.
-# TODO 4.4  Keep it FAST: it must run on a Raspberry Pi. Time your function (ms/frame)
+
 def denoise(img, method="median"):
-    """method: 'median' | 'bilateral' | 'gaussian'."""
-    return img.copy()  # TODO replace
+    if method == "median":
+        return cv2.medianBlur(img, 3)
+    if method == "bilateral":
+        return cv2.bilateralFilter(img, 7, 40, 7)
+    return cv2.GaussianBlur(img, (5, 5), 0)
 
 
-def dehaze(img, omega=0.85):
-    return img.copy()  # TODO replace
+def dehaze(img, strength=1.0):
+    s = img.astype(np.float32)
+    kernel = np.ones((15, 15), np.uint8)
+    dark = cv2.erode(img.min(axis=2), kernel)
+    n = max(1, dark.size // 1000)
+    A = s.reshape(-1, 3)[np.argsort(dark.ravel())[-n:]].mean(axis=0)
+    t = 1 - 0.85 * strength * cv2.erode(np.clip(s / A, 0, 1).min(axis=2), kernel)
+    t = np.clip(cv2.GaussianBlur(t, (0, 0), 8), 0.25, 1)[..., None]
+    return np.clip((s - A) / t + A, 0, 255).astype(np.uint8)
+
+
+if __name__ == "__main__":
+    rng = np.random.default_rng(0)
+    clean = clean_frames(1)[0][1]
+    noisy = clean.astype(np.float32) + rng.normal(0, 15, clean.shape)
+    noisy = np.clip(noisy, 0, 255).astype(np.uint8)
+    spots = rng.random(clean.shape[:2])
+    noisy[spots < 0.01] = 0
+    noisy[spots > 0.99] = 255
+    outs = [noisy] + [denoise(noisy, m) for m in ("median", "bilateral", "gaussian")]
+    labels = ["noisy"] + [m for m in ("median", "bilateral", "gaussian")]
+    for im, text in zip(outs, labels):
+        print(f"{text}: PSNR {psnr(clean, im):.1f} dB")
+    save("m4", "denoise.jpg", montage(outs, [f"{t} {psnr(clean, im):.1f} dB" for im, t in zip(outs, labels)], cols=2))
+    images, labels = [], []
+    for water, level in (("cloudy", 0.6), ("cloudy", 1.0), ("blue", 0.6), ("green", 0.6)):
+        r, img = test_frames(1, water, level)[0]
+        images += [img, denoise(dehaze(img), "bilateral")]
+        labels += [f"{water} {level}", "dehazed + bilateral"]
+    save("m4", "dehaze.jpg", montage(images, labels, cols=2))
+    print("saved results/m4/denoise.jpg and dehaze.jpg")

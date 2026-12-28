@@ -1,10 +1,11 @@
 import os
 import csv
 import zlib
+import shutil
 import numpy as np
 import cv2
+from common import SAMPLE, read_csv, pick_evenly, clean_frames, montage, save
 
-SAMPLE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "sample")
 LEVELS = [0.2, 0.4, 0.6, 0.8, 1.0]
 N_TESTSET = 60
 
@@ -35,16 +36,14 @@ def simulate_water(img, wtype, level, seed=0):
 
 
 def build_test_set():
-    with open(os.path.join(SAMPLE_DIR, "ground_truth.csv")) as f:
-        rows = list(csv.DictReader(f))
+    rows = read_csv("ground_truth.csv")
     stems = [r["stem"] for r in rows if r["split"] == "test" and r["valid"] == "1"]
-    pick = np.unique(np.linspace(0, len(stems) - 1, min(N_TESTSET, len(stems))).astype(int))
-    out_dir = os.path.join(SAMPLE_DIR, "test_set")
-    os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join(SAMPLE, "test_set")
+    shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(out_dir)
     index = []
-    for j in pick:
-        stem = stems[j]
-        img = cv2.imread(os.path.join(SAMPLE_DIR, "images", stem + ".jpg"))
+    for stem in pick_evenly(stems, N_TESTSET):
+        img = cv2.imread(os.path.join(SAMPLE, "images", stem + ".jpg"))
         for wt in WATER:
             for lv in LEVELS:
                 seed = zlib.crc32(f"{stem}{wt}{lv}".encode())
@@ -52,12 +51,26 @@ def build_test_set():
                 cv2.imwrite(os.path.join(out_dir, name), simulate_water(img, wt, lv, seed),
                             [cv2.IMWRITE_JPEG_QUALITY, 95])
                 index.append(dict(file=name, stem=stem, water=wt, level=lv))
-    with open(os.path.join(SAMPLE_DIR, "test_set_index.csv"), "w", newline="") as f:
+    with open(os.path.join(SAMPLE, "test_set_index.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["file", "stem", "water", "level"])
         w.writeheader()
         w.writerows(index)
     print("test images written:", len(index))
 
 
+def save_grid():
+    stem, img = clean_frames(1)[0]
+    images, labels = [], []
+    for wt in WATER:
+        images.append(img)
+        labels.append("clean")
+        for lv in LEVELS:
+            images.append(simulate_water(img, wt, lv, 0))
+            labels.append(f"{wt} {lv}")
+    save("m1", "water_grid.jpg", montage(images, labels, cols=len(LEVELS) + 1, cell=(320, 180)))
+    print("saved results/m1/water_grid.jpg")
+
+
 if __name__ == "__main__":
     build_test_set()
+    save_grid()

@@ -1,3 +1,9 @@
-data/sample/
-pycache/
+data/
+results/
+peek/
+__pycache__/
 *.zip
+*.joblib
+*.venv
+*.vscode
+run codes

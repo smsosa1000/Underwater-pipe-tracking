@@ -153,7 +153,7 @@ Safety: test with the wheels off the ground first, keep the emergency stop in re
 | Kevin Harvey | 224100234 |
 | Abdallah Ahmed | 224108049 |
 | Manar Ibrahem | 224200139 |
-| Samaa Mohamed Saleh | 223101629 |
+| Samaa Mohamed Saleh Hussein Abdelhamid | 223101629 |
 | Omar Mohamed Gamaleldin Masoud Khalifa | 223101614 |
 
 ## Acknowledgments
